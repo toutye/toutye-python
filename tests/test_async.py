@@ -60,5 +60,6 @@ def test_async_paging() -> None:
         ids: List[str] = [m["id"] async for m in f.async_client().messages.list_auto_paging()]
         assert ids == ["a", "b"]
         assert f.calls[2].url.params["before"] == "2026-12-09T10:00:01.000Z"
+        assert f.calls[2].url.params["beforeId"] == "b"
 
     asyncio.run(run())

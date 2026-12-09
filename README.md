@@ -60,8 +60,10 @@ async with AsyncToutye() as client:
 
 ## Lists
 
-A list call returns one page, newest first: `{"data": [...]}`. Page with `limit` and `before`
-(the `createdAt` of the last item you have). `list_auto_paging` walks every page for you:
+A list call returns one page, newest first: `{"data": [...]}`. Page with `limit`, `before` (the
+`createdAt` of the last item you have) and `before_id` (its `id`, so items made in the same
+instant are not skipped; events use their `created` time). `list_auto_paging` walks every page
+for you:
 
 ```python
 page = client.messages.list(limit=50, direction="in")
@@ -103,7 +105,7 @@ from now is refused. Event ids repeat when a delivery is retried: skip ids you h
 ## Errors
 
 Every error is a `ToutyeError` with `status`, `code` (stable, build on it), `message` (the API's
-own words), `field` and `request_id`.
+own words), `field` and `request_id` (the answer's `X-Request-Id`: quote it to Toutye support).
 
 | Status | Class |
 | --- | --- |

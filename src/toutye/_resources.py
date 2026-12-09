@@ -33,8 +33,8 @@ def auto_page(client: "Toutye", path: str, query: Query, cursor: Optional[str]) 
     """Every item of a list, page after page.
 
     Paged lists ask for the next page with ``before`` = the ``cursor`` field of the last item
-    (createdAt; created for events) and stop at an empty or short page. Unpaged lists (cursor
-    None) make one call.
+    (createdAt; created for events) and ``beforeId`` = its id, and stop at an empty page, or a
+    short one when a limit was given. Unpaged lists (cursor None) make one call.
     """
     q = dict(query)
     while True:
@@ -45,16 +45,17 @@ def auto_page(client: "Toutye", path: str, query: Query, cursor: Optional[str]) 
 
 
 def next_before(q: Query, items: List[Any], cursor: Optional[str]) -> bool:
-    """Set q["before"] for the next page; False when there is none."""
+    """Set before and beforeId in q for the next page; False when there is none."""
     if cursor is None or not items:
         return False
     limit = q.get("limit")
     if isinstance(limit, int) and len(items) < limit:
         return False
-    nxt = cast(Mapping[str, Any], items[-1]).get(cursor)
-    if not nxt or nxt == q.get("before"):
+    last = cast(Mapping[str, Any], items[-1])
+    if not last.get(cursor):
         return False
-    q["before"] = nxt
+    q["before"] = last[cursor]
+    q["beforeId"] = last.get("id")
     return True
 
 
@@ -117,6 +118,7 @@ def message_query(**kw: Any) -> Query:
     q = compact(
         limit=kw["limit"],
         before=kw["before"],
+        beforeId=kw["before_id"],
         status=kw["status"],
         direction=kw["direction"],
         conversationId=kw["conversation_id"],
@@ -178,6 +180,7 @@ class Messages:
         *,
         limit: Optional[int] = None,
         before: Optional[DateLike] = None,
+        before_id: Optional[str] = None,
         status: Optional[str] = None,
         direction: Optional[str] = None,
         from_: Optional[str] = None,
@@ -195,6 +198,7 @@ class Messages:
         *,
         limit: Optional[int] = None,
         before: Optional[DateLike] = None,
+        before_id: Optional[str] = None,
         status: Optional[str] = None,
         direction: Optional[str] = None,
         from_: Optional[str] = None,
@@ -245,11 +249,12 @@ class Contacts:
         *,
         limit: Optional[int] = None,
         before: Optional[DateLike] = None,
+        before_id: Optional[str] = None,
         search: Optional[str] = None,
         tag: Optional[str] = None,
         phone: Optional[str] = None,
     ) -> t.ContactList:
-        q = _dates(compact(limit=limit, before=before, search=search, tag=tag, phone=phone), "before")
+        q = _dates(compact(limit=limit, before=before, beforeId=before_id, search=search, tag=tag, phone=phone), "before")
         return cast(t.ContactList, self._client._request("GET", "/v1/contacts", query=q))
 
     def list_auto_paging(
@@ -257,11 +262,12 @@ class Contacts:
         *,
         limit: Optional[int] = None,
         before: Optional[DateLike] = None,
+        before_id: Optional[str] = None,
         search: Optional[str] = None,
         tag: Optional[str] = None,
         phone: Optional[str] = None,
     ) -> Iterator[t.Contact]:
-        q = _dates(compact(limit=limit, before=before, search=search, tag=tag, phone=phone), "before")
+        q = _dates(compact(limit=limit, before=before, beforeId=before_id, search=search, tag=tag, phone=phone), "before")
         return auto_page(self._client, "/v1/contacts", q, "createdAt")
 
     def get(self, contact_id: str) -> t.Contact:
@@ -304,7 +310,7 @@ class Conversations:
     @staticmethod
     def _query(**kw: Any) -> Query:
         q = compact(
-            limit=kw["limit"], before=kw["before"], status=kw["status"], numberId=kw["number_id"],
+            limit=kw["limit"], before=kw["before"], beforeId=kw["before_id"], status=kw["status"], numberId=kw["number_id"],
             contactId=kw["contact_id"], handler=kw["handler"],
         )  # fmt: skip
         return _dates(q, "before")
@@ -314,6 +320,7 @@ class Conversations:
         *,
         limit: Optional[int] = None,
         before: Optional[DateLike] = None,
+        before_id: Optional[str] = None,
         status: Optional[str] = None,
         number_id: Optional[str] = None,
         contact_id: Optional[str] = None,
@@ -327,6 +334,7 @@ class Conversations:
         *,
         limit: Optional[int] = None,
         before: Optional[DateLike] = None,
+        before_id: Optional[str] = None,
         status: Optional[str] = None,
         number_id: Optional[str] = None,
         contact_id: Optional[str] = None,
@@ -526,14 +534,14 @@ class Events:
         self._client = client
 
     def list(
-        self, *, limit: Optional[int] = None, before: Optional[DateLike] = None, type: Optional[WebhookEventType] = None
+        self, *, limit: Optional[int] = None, before: Optional[DateLike] = None, before_id: Optional[str] = None, type: Optional[WebhookEventType] = None
     ) -> t.EventList:
-        q = _dates(compact(limit=limit, before=before, type=type), "before")
+        q = _dates(compact(limit=limit, before=before, beforeId=before_id, type=type), "before")
         return cast(t.EventList, self._client._request("GET", "/v1/events", query=q))
 
     def list_auto_paging(
-        self, *, limit: Optional[int] = None, before: Optional[DateLike] = None, type: Optional[WebhookEventType] = None
+        self, *, limit: Optional[int] = None, before: Optional[DateLike] = None, before_id: Optional[str] = None, type: Optional[WebhookEventType] = None
     ) -> Iterator[t.Event]:
-        """Every event. Events carry ``created`` (not createdAt): it is the next page's ``before``."""
-        q = _dates(compact(limit=limit, before=before, type=type), "before")
+        """Every event, paged on its ``created`` time and id."""
+        q = _dates(compact(limit=limit, before=before, beforeId=before_id, type=type), "before")
         return auto_page(self._client, "/v1/events", q, "created")

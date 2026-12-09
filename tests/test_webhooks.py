@@ -66,5 +66,12 @@ def test_rotation_accepts_either_secret() -> None:
         webhooks.verify(BODY, {"toutye-timestamp": str(ts), "toutye-signature": header}, "whsec_third")
 
 
+def test_webhook_test_event() -> None:
+    ts = now()
+    raw = json.dumps({"id": "evt_t", "type": "webhook.test", "created": "2026-12-09T10:00:00.000Z", "data": {"message": "This is a test from Toutye."}})
+    event = webhooks.verify(raw, {"toutye-timestamp": str(ts), "toutye-signature": f"v1={mac(SECRET, ts, raw)}"}, SECRET)
+    assert event["type"] == "webhook.test" and event["data"]["message"] == "This is a test from Toutye."
+
+
 def test_sign_matches_the_rule() -> None:
     assert webhooks.sign(BODY, SECRET, 1765274400) == mac(SECRET, 1765274400, BODY)

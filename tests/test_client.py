@@ -262,6 +262,7 @@ def test_paging_by_created_at() -> None:
     ids = [m["id"] for m in f.client().messages.list_auto_paging(direction="out")]
     assert ids == ["a", "b", "c"]
     assert [r.url.params.get("before") for r in f.calls] == [None, "2026-12-09T10:00:02.000Z", "2026-12-09T10:00:01.000Z"]
+    assert [r.url.params.get("beforeId") for r in f.calls] == [None, "b", "c"]
     assert all(r.url.params["direction"] == "out" for r in f.calls)
 
 
@@ -276,6 +277,20 @@ def test_paging_events_by_created() -> None:
     ids = [e["id"] for e in f.client().events.list_auto_paging()]
     assert ids == ["e1"]
     assert f.calls[1].url.params["before"] == "2026-12-09T10:00:00.000Z"
+    assert f.calls[1].url.params["beforeId"] == "e1"
+
+
+def test_paging_through_items_made_in_the_same_instant() -> None:
+    at = "2026-12-09T10:00:00.000Z"
+    f = Fake(res(200, {"data": [message(id="m3", createdAt=at), message(id="m2", createdAt=at)]}), res(200, {"data": [message(id="m1", createdAt=at)]}), res(200, {"data": []}))
+    assert [m["id"] for m in f.client().messages.list_auto_paging()] == ["m3", "m2", "m1"]
+    assert [(r.url.params.get("before"), r.url.params.get("beforeId")) for r in f.calls] == [(None, None), (at, "m2"), (at, "m1")]
+
+
+def test_before_id_is_sent() -> None:
+    f = Fake(res(200, {"data": []}))
+    f.client().contacts.list(before="2026-12-09T10:00:00.000Z", before_id="con_1")
+    assert dict(f.calls[0].url.params) == {"before": "2026-12-09T10:00:00.000Z", "beforeId": "con_1"}
 
 
 def test_unpaged_list_is_one_call() -> None:

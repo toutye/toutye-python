@@ -83,6 +83,7 @@ class AsyncMessages:
         *,
         limit: Optional[int] = None,
         before: Optional[DateLike] = None,
+        before_id: Optional[str] = None,
         status: Optional[str] = None,
         direction: Optional[str] = None,
         from_: Optional[str] = None,
@@ -100,6 +101,7 @@ class AsyncMessages:
         *,
         limit: Optional[int] = None,
         before: Optional[DateLike] = None,
+        before_id: Optional[str] = None,
         status: Optional[str] = None,
         direction: Optional[str] = None,
         from_: Optional[str] = None,
@@ -146,11 +148,12 @@ class AsyncContacts:
         *,
         limit: Optional[int] = None,
         before: Optional[DateLike] = None,
+        before_id: Optional[str] = None,
         search: Optional[str] = None,
         tag: Optional[str] = None,
         phone: Optional[str] = None,
     ) -> t.ContactList:
-        q = _dates(compact(limit=limit, before=before, search=search, tag=tag, phone=phone), "before")
+        q = _dates(compact(limit=limit, before=before, beforeId=before_id, search=search, tag=tag, phone=phone), "before")
         return cast(t.ContactList, await self._client._request("GET", "/v1/contacts", query=q))
 
     def list_auto_paging(
@@ -158,11 +161,12 @@ class AsyncContacts:
         *,
         limit: Optional[int] = None,
         before: Optional[DateLike] = None,
+        before_id: Optional[str] = None,
         search: Optional[str] = None,
         tag: Optional[str] = None,
         phone: Optional[str] = None,
     ) -> AsyncIterator[t.Contact]:
-        q = _dates(compact(limit=limit, before=before, search=search, tag=tag, phone=phone), "before")
+        q = _dates(compact(limit=limit, before=before, beforeId=before_id, search=search, tag=tag, phone=phone), "before")
         return async_auto_page(self._client, "/v1/contacts", q, "createdAt")
 
     async def get(self, contact_id: str) -> t.Contact:
@@ -205,7 +209,7 @@ class AsyncConversations:
     @staticmethod
     def _query(**kw: Any) -> Query:
         q = compact(
-            limit=kw["limit"], before=kw["before"], status=kw["status"], numberId=kw["number_id"],
+            limit=kw["limit"], before=kw["before"], beforeId=kw["before_id"], status=kw["status"], numberId=kw["number_id"],
             contactId=kw["contact_id"], handler=kw["handler"],
         )  # fmt: skip
         return _dates(q, "before")
@@ -215,6 +219,7 @@ class AsyncConversations:
         *,
         limit: Optional[int] = None,
         before: Optional[DateLike] = None,
+        before_id: Optional[str] = None,
         status: Optional[str] = None,
         number_id: Optional[str] = None,
         contact_id: Optional[str] = None,
@@ -228,6 +233,7 @@ class AsyncConversations:
         *,
         limit: Optional[int] = None,
         before: Optional[DateLike] = None,
+        before_id: Optional[str] = None,
         status: Optional[str] = None,
         number_id: Optional[str] = None,
         contact_id: Optional[str] = None,
@@ -403,14 +409,14 @@ class AsyncEvents:
         self._client = client
 
     async def list(
-        self, *, limit: Optional[int] = None, before: Optional[DateLike] = None, type: Optional[WebhookEventType] = None
+        self, *, limit: Optional[int] = None, before: Optional[DateLike] = None, before_id: Optional[str] = None, type: Optional[WebhookEventType] = None
     ) -> t.EventList:
-        q = _dates(compact(limit=limit, before=before, type=type), "before")
+        q = _dates(compact(limit=limit, before=before, beforeId=before_id, type=type), "before")
         return cast(t.EventList, await self._client._request("GET", "/v1/events", query=q))
 
     def list_auto_paging(
-        self, *, limit: Optional[int] = None, before: Optional[DateLike] = None, type: Optional[WebhookEventType] = None
+        self, *, limit: Optional[int] = None, before: Optional[DateLike] = None, before_id: Optional[str] = None, type: Optional[WebhookEventType] = None
     ) -> AsyncIterator[t.Event]:
-        """Every event. Events carry ``created`` (not createdAt): it is the next page's ``before``."""
-        q = _dates(compact(limit=limit, before=before, type=type), "before")
+        """Every event, paged on its ``created`` time and id."""
+        q = _dates(compact(limit=limit, before=before, beforeId=before_id, type=type), "before")
         return async_auto_page(self._client, "/v1/events", q, "created")

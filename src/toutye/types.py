@@ -781,8 +781,25 @@ EndpointVerificationEvent = TypedDict(
     },
 )
 
+WebhookTestData = TypedDict(
+    'WebhookTestData',
+    {
+        'message': str,
+    },
+)
+
+WebhookTestEvent = TypedDict(
+    'WebhookTestEvent',
+    {
+        'id': str,
+        'type': Literal['webhook.test'],
+        'created': str,
+        'data': "WebhookTestData",
+    },
+)
+
 BatchResult = Union[BatchResultOk, BatchResultError]
-WebhookEvent = Union[MessageReceivedEvent, MessageSentEvent, MessageDeliveredEvent, MessageReadEvent, MessageFailedEvent, ConversationOpenedEvent, ConversationClosedEvent, ContactOptedOutEvent, ContactOptedInEvent, TemplateStatusChangedEvent, CampaignFinishedEvent, NumberStatusChangedEvent, NumberQualityChangedEvent, WalletLowBalanceEvent, WalletTopUpReceivedEvent, EndpointVerificationEvent]
+WebhookEvent = Union[MessageReceivedEvent, MessageSentEvent, MessageDeliveredEvent, MessageReadEvent, MessageFailedEvent, ConversationOpenedEvent, ConversationClosedEvent, ContactOptedOutEvent, ContactOptedInEvent, TemplateStatusChangedEvent, CampaignFinishedEvent, NumberStatusChangedEvent, NumberQualityChangedEvent, WalletLowBalanceEvent, WalletTopUpReceivedEvent, EndpointVerificationEvent, WebhookTestEvent]
 
 __all__ = [
     'ErrorBodyDetail',
@@ -854,6 +871,8 @@ __all__ = [
     'WalletTopUpReceivedEvent',
     'EndpointVerificationData',
     'EndpointVerificationEvent',
+    'WebhookTestData',
+    'WebhookTestEvent',
     'BatchResult',
     'WebhookEvent',
 ]

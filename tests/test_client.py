@@ -255,36 +255,40 @@ def test_no_retry_for_4xx() -> None:
     assert len(f.calls) == 1
 
 
-def test_paging_by_created_at() -> None:
-    p1 = {"data": [message(id="a", createdAt="2026-12-09T10:00:03.000Z"), message(id="b", createdAt="2026-12-09T10:00:02.000Z")]}
-    p2 = {"data": [message(id="c", createdAt="2026-12-09T10:00:01.000Z")]}
-    f = Fake(res(200, p1), res(200, p2), res(200, {"data": []}))
+def test_paging_follows_has_more() -> None:
+    p1 = {"data": [message(id="a", createdAt="2026-12-09T10:00:03.000Z"), message(id="b", createdAt="2026-12-09T10:00:02.000Z")], "hasMore": True}
+    p2 = {"data": [message(id="c", createdAt="2026-12-09T10:00:01.000Z")], "hasMore": False}
+    f = Fake(res(200, p1), res(200, p2))
     ids = [m["id"] for m in f.client().messages.list_auto_paging(direction="out")]
     assert ids == ["a", "b", "c"]
-    assert [r.url.params.get("before") for r in f.calls] == [None, "2026-12-09T10:00:02.000Z", "2026-12-09T10:00:01.000Z"]
-    assert [r.url.params.get("beforeId") for r in f.calls] == [None, "b", "c"]
+    assert [(r.url.params.get("before"), r.url.params.get("beforeId")) for r in f.calls] == [(None, None), ("2026-12-09T10:00:02.000Z", "b")]
     assert all(r.url.params["direction"] == "out" for r in f.calls)
 
 
-def test_paging_stops_at_a_short_page() -> None:
-    f = Fake(res(200, {"data": [message(id="a"), message(id="b", createdAt="2026-12-09T09:00:00.000Z")]}), res(200, {"data": [message(id="c", createdAt="2026-12-09T08:00:00.000Z")]}))
-    ids = [m["id"] for m in f.client().messages.list_auto_paging(limit=2)]
-    assert ids == ["a", "b", "c"] and len(f.calls) == 2
+def test_paging_continues_after_a_short_page_while_has_more() -> None:
+    f = Fake(res(200, {"data": [message(id="a")], "hasMore": True}), res(200, {"data": [message(id="b", createdAt="2026-12-09T09:00:00.000Z")], "hasMore": False}))
+    assert [m["id"] for m in f.client().messages.list_auto_paging(limit=5)] == ["a", "b"]
+    assert len(f.calls) == 2 and f.calls[1].url.params["beforeId"] == "a"
 
 
-def test_paging_events_by_created() -> None:
-    f = Fake(res(200, {"data": [{"id": "e1", "type": "message.sent", "created": "2026-12-09T10:00:00.000Z", "data": {}}]}), res(200, {"data": []}))
-    ids = [e["id"] for e in f.client().events.list_auto_paging()]
-    assert ids == ["e1"]
+def test_paging_stops_on_has_more_false_with_a_limit_above_the_server_max() -> None:
+    f = Fake(res(200, {"data": [message(id="a"), message(id="b")], "hasMore": False}))
+    assert [m["id"] for m in f.client().messages.list_auto_paging(limit=1000)] == ["a", "b"]
+    assert len(f.calls) == 1
+
+
+def test_paging_events_by_created_and_id() -> None:
+    f = Fake(res(200, {"data": [{"id": "e1", "type": "message.sent", "created": "2026-12-09T10:00:00.000Z", "data": {}}], "hasMore": True}), res(200, {"data": [], "hasMore": False}))
+    assert [e["id"] for e in f.client().events.list_auto_paging()] == ["e1"]
     assert f.calls[1].url.params["before"] == "2026-12-09T10:00:00.000Z"
     assert f.calls[1].url.params["beforeId"] == "e1"
 
 
 def test_paging_through_items_made_in_the_same_instant() -> None:
     at = "2026-12-09T10:00:00.000Z"
-    f = Fake(res(200, {"data": [message(id="m3", createdAt=at), message(id="m2", createdAt=at)]}), res(200, {"data": [message(id="m1", createdAt=at)]}), res(200, {"data": []}))
+    f = Fake(res(200, {"data": [message(id="m3", createdAt=at), message(id="m2", createdAt=at)], "hasMore": True}), res(200, {"data": [message(id="m1", createdAt=at)], "hasMore": False}))
     assert [m["id"] for m in f.client().messages.list_auto_paging()] == ["m3", "m2", "m1"]
-    assert [(r.url.params.get("before"), r.url.params.get("beforeId")) for r in f.calls] == [(None, None), (at, "m2"), (at, "m1")]
+    assert [(r.url.params.get("before"), r.url.params.get("beforeId")) for r in f.calls] == [(None, None), (at, "m2")]
 
 
 def test_before_id_is_sent() -> None:

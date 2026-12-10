@@ -32,24 +32,23 @@ def _dates(query: Query, *keys: str) -> Query:
 def auto_page(client: "Toutye", path: str, query: Query, cursor: Optional[str]) -> Iterator[Any]:
     """Every item of a list, page after page.
 
-    Paged lists ask for the next page with ``before`` = the ``cursor`` field of the last item
-    (createdAt; created for events) and ``beforeId`` = its id, and stop at an empty page, or a
-    short one when a limit was given. Unpaged lists (cursor None) make one call.
+    Paged lists answer ``hasMore``; while it is true the next page is asked with ``before`` = the
+    ``cursor`` field of the last item (createdAt; created for events) and ``beforeId`` = its id.
+    Unpaged lists (cursor None) make one call.
     """
     q = dict(query)
     while True:
-        items: List[Any] = client._request("GET", path, query=q)["data"]
+        page: Mapping[str, Any] = client._request("GET", path, query=q)
+        items: List[Any] = page["data"]
         yield from items
-        if not next_before(q, items, cursor):
+        if not next_before(q, page, cursor):
             return
 
 
-def next_before(q: Query, items: List[Any], cursor: Optional[str]) -> bool:
+def next_before(q: Query, page: Mapping[str, Any], cursor: Optional[str]) -> bool:
     """Set before and beforeId in q for the next page; False when there is none."""
-    if cursor is None or not items:
-        return False
-    limit = q.get("limit")
-    if isinstance(limit, int) and len(items) < limit:
+    items: List[Any] = page.get("data") or []
+    if cursor is None or page.get("hasMore") is not True or not items:
         return False
     last = cast(Mapping[str, Any], items[-1])
     if not last.get(cursor):

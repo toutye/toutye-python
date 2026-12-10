@@ -67,6 +67,7 @@ MessageList = TypedDict(
     'MessageList',
     {
         'data': List["Message"],
+        'hasMore': bool,
     },
 )
 
@@ -133,6 +134,7 @@ ContactList = TypedDict(
     'ContactList',
     {
         'data': List["Contact"],
+        'hasMore': bool,
     },
 )
 
@@ -181,6 +183,7 @@ ConversationList = TypedDict(
     'ConversationList',
     {
         'data': List["Conversation"],
+        'hasMore': bool,
     },
 )
 
@@ -440,6 +443,7 @@ EventList = TypedDict(
     'EventList',
     {
         'data': List["Event"],
+        'hasMore': bool,
     },
 )
 
@@ -563,7 +567,7 @@ ConversationOpenedData = TypedDict(
     {
         'conversationId': str,
         'contactId': str,
-        'by': NotRequired[str],
+        'by': Optional[str],
     },
 )
 

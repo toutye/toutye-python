@@ -60,10 +60,10 @@ async with AsyncToutye() as client:
 
 ## Lists
 
-A list call returns one page, newest first: `{"data": [...]}`. Page with `limit`, `before` (the
-`createdAt` of the last item you have) and `before_id` (its `id`, so items made in the same
-instant are not skipped; events use their `created` time). `list_auto_paging` walks every page
-for you:
+A list call returns one page, newest first: `{"data": [...], "hasMore": ...}`. While `hasMore` is
+true, ask for the next page with `before` (the `createdAt` of the last item you have) and
+`before_id` (its `id`); events use their `created` time. `list_auto_paging` walks every page for
+you:
 
 ```python
 page = client.messages.list(limit=50, direction="in")

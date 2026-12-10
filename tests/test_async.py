@@ -53,9 +53,9 @@ def test_async_errors() -> None:
 def test_async_paging() -> None:
     async def run() -> None:
         f = Fake(
-            res(200, {"data": [message(id="a", createdAt="2026-12-09T10:00:02.000Z")]}),
-            res(200, {"data": [message(id="b", createdAt="2026-12-09T10:00:01.000Z")]}),
-            res(200, {"data": []}),
+            res(200, {"data": [message(id="a", createdAt="2026-12-09T10:00:02.000Z")], "hasMore": True}),
+            res(200, {"data": [message(id="b", createdAt="2026-12-09T10:00:01.000Z")], "hasMore": True}),
+            res(200, {"data": [], "hasMore": False}),
         )
         ids: List[str] = [m["id"] async for m in f.async_client().messages.list_auto_paging()]
         assert ids == ["a", "b"]

@@ -1,7 +1,7 @@
 # Toutye for Python
 
 The official library for the [Toutye API](https://api.toutye.com/openapi.json): send and receive
-WhatsApp messages, manage contacts, templates and campaigns, and check webhooks. Python 3.9 or
+WhatsApp messages, manage contacts, templates and campaigns, and check webhooks. Python 3.10 or
 later, fully typed, sync and async.
 
 ## Install

@@ -5,10 +5,11 @@ from typing_extensions import Literal
 
 from . import types as t
 from ._core import DateLike, Query, compact, iso, new_key
-from ._resources import _dates, _id, batch_body, guess_type, locals_but_self, message_query, next_before, send_body
+from ._resources import _dates, _id, guess_type, locals_but_self, message_query, next_before, send_body
 from .params import (
     CampaignAudience,
     Category,
+    ConsentParams,
     LocationParams,
     MediaParams,
     MessageType,
@@ -59,6 +60,7 @@ class AsyncMessages:
         scheduled_at: Optional[DateLike] = None,
         client_ref: Optional[str] = None,
         idempotency_key: Optional[str] = None,
+        consent: Optional[ConsentParams] = None,
     ) -> t.Message:
         """Send a message. An idempotency key is added when you give none, so a retry never sends twice.
 
@@ -69,14 +71,18 @@ class AsyncMessages:
             type=type, to=to, from_=from_, conversation_id=conversation_id, text=text, image=image, video=video,
             audio=audio, document=document, sticker=sticker, location=location, contacts=contacts,
             interactive=interactive, reaction=reaction, template=template, scheduled_at=scheduled_at,
-            client_ref=client_ref, idempotency_key=key,
+            consent=consent, client_ref=client_ref, idempotency_key=key,
         )  # fmt: skip
         return cast(t.Message, await self._client._request("POST", "/v1/messages", json=body, headers={"Idempotency-Key": key}))
 
     async def send_batch(self, messages: Sequence[SendMessageParams], *, idempotency_key: Optional[str] = None) -> t.BatchAnswer:
-        """Send many messages (each a dict with the API's field names); each gets its own idempotency key."""
+        """Send many messages, each a dict with the API's field names.
+
+        The call's key covers each of them by its place in the list, so the same list with the same key
+        sends once. A message with its own ``idempotencyKey`` keeps it.
+        """
         headers = {"Idempotency-Key": idempotency_key or new_key()}
-        return cast(t.BatchAnswer, await self._client._request("POST", "/v1/messages/batch", json=batch_body(messages), headers=headers))
+        return cast(t.BatchAnswer, await self._client._request("POST", "/v1/messages/batch", json={"messages": list(messages)}, headers=headers))
 
     async def list(
         self,
@@ -152,8 +158,10 @@ class AsyncContacts:
         search: Optional[str] = None,
         tag: Optional[str] = None,
         phone: Optional[str] = None,
+        erased: Optional[bool] = None,
     ) -> t.ContactList:
-        q = _dates(compact(limit=limit, before=before, beforeId=before_id, search=search, tag=tag, phone=phone), "before")
+        """One page of contacts, newest first. ``erased=True``: only the people whose data was erased."""
+        q = _dates(compact(limit=limit, before=before, beforeId=before_id, search=search, tag=tag, phone=phone, erased=erased), "before")
         return cast(t.ContactList, await self._client._request("GET", "/v1/contacts", query=q))
 
     def list_auto_paging(
@@ -165,8 +173,9 @@ class AsyncContacts:
         search: Optional[str] = None,
         tag: Optional[str] = None,
         phone: Optional[str] = None,
+        erased: Optional[bool] = None,
     ) -> AsyncIterator[t.Contact]:
-        q = _dates(compact(limit=limit, before=before, beforeId=before_id, search=search, tag=tag, phone=phone), "before")
+        q = _dates(compact(limit=limit, before=before, beforeId=before_id, search=search, tag=tag, phone=phone, erased=erased), "before")
         return async_auto_page(self._client, "/v1/contacts", q, "createdAt")
 
     async def get(self, contact_id: str) -> t.Contact:
@@ -179,14 +188,15 @@ class AsyncContacts:
         name: Optional[str] = None,
         email: Optional[str] = None,
         language: Optional[str] = None,
-        fields: Optional[Dict[str, str]] = None,
+        fields: Optional[Mapping[str, Optional[str]]] = None,
         tags: Optional[List[str]] = None,
     ) -> t.Contact:
+        """Change what you give. In ``fields``, None removes a field and the others stay as they are."""
         body = compact(name=name, email=email, language=language, fields=fields, tags=tags)
         return cast(t.Contact, await self._client._request("PATCH", f"/v1/contacts/{_id(contact_id)}", json=body))
 
     async def delete(self, contact_id: str) -> t.ContactErase:
-        """Erase a contact (a privacy request)."""
+        """Ask to erase a person's data. It is done within minutes: the event contact.erased says when."""
         return cast(t.ContactErase, await self._client._request("DELETE", f"/v1/contacts/{_id(contact_id)}"))
 
     async def set_consent(
@@ -243,7 +253,7 @@ class AsyncConversations:
         return async_auto_page(self._client, "/v1/conversations", q, "createdAt")
 
     async def get(self, conversation_id: str, *, limit: Optional[int] = None) -> t.ConversationWithMessages:
-        """A conversation with its latest messages (``limit`` of them)."""
+        """A conversation with its latest messages (``limit`` of them). ``hasMore`` says that there are older ones."""
         path = f"/v1/conversations/{_id(conversation_id)}"
         return cast(t.ConversationWithMessages, await self._client._request("GET", path, query=compact(limit=limit)))
 
@@ -266,16 +276,31 @@ class AsyncTemplates:
         body = {"numberId": number_id, "name": name, "language": language, "category": category, "components": components}
         return cast(t.Template, await self._client._request("POST", "/v1/templates", json=body))
 
-    async def list(self, *, status: Optional[str] = None, language: Optional[str] = None, name: Optional[str] = None) -> t.TemplateList:
-        q = compact(status=status, language=language, name=name)
+    async def list(
+        self,
+        *,
+        status: Optional[str] = None,
+        language: Optional[str] = None,
+        name: Optional[str] = None,
+        limit: Optional[int] = None,
+        before: Optional[DateLike] = None,
+        before_id: Optional[str] = None,
+    ) -> t.TemplateList:
+        q = _dates(compact(status=status, language=language, name=name, limit=limit, before=before, beforeId=before_id), "before")
         return cast(t.TemplateList, await self._client._request("GET", "/v1/templates", query=q))
 
     def list_auto_paging(
-        self, *, status: Optional[str] = None, language: Optional[str] = None, name: Optional[str] = None
+        self,
+        *,
+        status: Optional[str] = None,
+        language: Optional[str] = None,
+        name: Optional[str] = None,
+        limit: Optional[int] = None,
+        before: Optional[DateLike] = None,
+        before_id: Optional[str] = None,
     ) -> AsyncIterator[t.Template]:
-        """All templates (this list is not paged: one call)."""
-        q = compact(status=status, language=language, name=name)
-        return async_auto_page(self._client, "/v1/templates", q, None)
+        q = _dates(compact(status=status, language=language, name=name, limit=limit, before=before, beforeId=before_id), "before")
+        return async_auto_page(self._client, "/v1/templates", q, "createdAt")
 
     async def get(self, template_id: str) -> t.Template:
         return cast(t.Template, await self._client._request("GET", f"/v1/templates/{_id(template_id)}"))
@@ -305,13 +330,27 @@ class AsyncCampaigns:
         )  # fmt: skip
         return cast(t.Campaign, await self._client._request("POST", "/v1/campaigns", json=body))
 
-    async def list(self, *, status: Optional[str] = None) -> t.CampaignList:
-        return cast(t.CampaignList, await self._client._request("GET", "/v1/campaigns", query=compact(status=status)))
+    async def list(
+        self,
+        *,
+        status: Optional[str] = None,
+        limit: Optional[int] = None,
+        before: Optional[DateLike] = None,
+        before_id: Optional[str] = None,
+    ) -> t.CampaignList:
+        q = _dates(compact(status=status, limit=limit, before=before, beforeId=before_id), "before")
+        return cast(t.CampaignList, await self._client._request("GET", "/v1/campaigns", query=q))
 
-    def list_auto_paging(self, *, status: Optional[str] = None) -> AsyncIterator[t.Campaign]:
-        """All campaigns (this list is not paged: one call)."""
-        q = compact(status=status)
-        return async_auto_page(self._client, "/v1/campaigns", q, None)
+    def list_auto_paging(
+        self,
+        *,
+        status: Optional[str] = None,
+        limit: Optional[int] = None,
+        before: Optional[DateLike] = None,
+        before_id: Optional[str] = None,
+    ) -> AsyncIterator[t.Campaign]:
+        q = _dates(compact(status=status, limit=limit, before=before, beforeId=before_id), "before")
+        return async_auto_page(self._client, "/v1/campaigns", q, "createdAt")
 
     async def get(self, campaign_id: str) -> t.Campaign:
         return cast(t.Campaign, await self._client._request("GET", f"/v1/campaigns/{_id(campaign_id)}"))
@@ -321,6 +360,10 @@ class AsyncCampaigns:
 
     async def pause(self, campaign_id: str) -> t.Campaign:
         return cast(t.Campaign, await self._client._request("POST", f"/v1/campaigns/{_id(campaign_id)}/pause"))
+
+    async def cancel(self, campaign_id: str) -> t.Campaign:
+        """Stop a scheduled, running or paused campaign for good."""
+        return cast(t.Campaign, await self._client._request("POST", f"/v1/campaigns/{_id(campaign_id)}/cancel"))
 
 
 class AsyncFiles:
@@ -400,8 +443,9 @@ class AsyncWebhookEndpoints:
         """Prove ownership again: Toutye posts a challenge that your address echoes."""
         return cast(t.WebhookEndpoint, await self._client._request("POST", f"/v1/webhook-endpoints/{_id(endpoint_id)}/verify"))
 
-    async def delete(self, endpoint_id: str) -> t.Deleted:
-        return cast(t.Deleted, await self._client._request("DELETE", f"/v1/webhook-endpoints/{_id(endpoint_id)}"))
+    async def delete(self, endpoint_id: str) -> t.WebhookEndpointDeleted:
+        """Remove an address. The answer says how many waiting events it will not get."""
+        return cast(t.WebhookEndpointDeleted, await self._client._request("DELETE", f"/v1/webhook-endpoints/{_id(endpoint_id)}"))
 
 
 class AsyncEvents:

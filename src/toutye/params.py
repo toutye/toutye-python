@@ -4,6 +4,8 @@ from typing import Any, Dict, List
 
 from typing_extensions import Literal, NotRequired, TypedDict
 
+from ._core import DateLike
+
 MessageType = Literal[
     "text", "image", "video", "audio", "document", "sticker", "location", "contacts", "interactive", "reaction", "template"
 ]
@@ -18,6 +20,8 @@ WebhookEventType = Literal[
     "conversation.closed",
     "contact.opted_out",
     "contact.opted_in",
+    "contact.erased",
+    "contact.block_lifted",
     "template.status_changed",
     "campaign.finished",
     "number.status_changed",
@@ -65,6 +69,15 @@ class TemplateParams(TypedDict, total=False):
     components: List[Dict[str, Any]]
 
 
+class ConsentParams(TypedDict):
+    """States that this person agreed to marketing. Not with a test key."""
+
+    #: How they agreed: where, and to what.
+    note: str
+    #: When they agreed; without it, now.
+    at: NotRequired[DateLike]
+
+
 class CampaignAudience(TypedDict, total=False):
     groupIds: List[str]
     contactIds: List[str]
@@ -89,7 +102,8 @@ SendMessageParams = TypedDict(
         "interactive": NotRequired[Dict[str, Any]],
         "reaction": NotRequired[ReactionParams],
         "template": NotRequired[TemplateParams],
-        "scheduledAt": NotRequired[str],
+        "scheduledAt": NotRequired[DateLike],
+        "consent": NotRequired[ConsentParams],
         "clientRef": NotRequired[str],
         "idempotencyKey": NotRequired[str],
     },
@@ -104,6 +118,7 @@ __all__ = [
     "LocationParams",
     "ReactionParams",
     "TemplateParams",
+    "ConsentParams",
     "CampaignAudience",
     "SendMessageParams",
 ]

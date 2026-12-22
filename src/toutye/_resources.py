@@ -8,6 +8,7 @@ from typing_extensions import Literal
 from .params import (
     CampaignAudience,
     Category,
+    ConsentParams,
     LocationParams,
     MediaParams,
     MessageType,
@@ -34,7 +35,7 @@ def auto_page(client: "Toutye", path: str, query: Query, cursor: Optional[str]) 
 
     Paged lists answer ``hasMore``; while it is true the next page is asked with ``before`` = the
     ``cursor`` field of the last item (createdAt; created for events) and ``beforeId`` = its id.
-    Unpaged lists (cursor None) make one call.
+    Numbers and webhook endpoints are not paged (cursor None): one call.
     """
     q = dict(query)
     while True:
@@ -76,6 +77,7 @@ def send_body(
     reaction: Optional[ReactionParams],
     template: Optional[TemplateParams],
     scheduled_at: Optional[DateLike],
+    consent: Optional[ConsentParams],
     client_ref: Optional[str],
     idempotency_key: str,
 ) -> Dict[str, Any]:
@@ -95,22 +97,13 @@ def send_body(
         reaction=reaction,
         template=template,
         scheduledAt=iso(scheduled_at) if scheduled_at is not None else None,
+        consent=consent,
         clientRef=client_ref,
         idempotencyKey=idempotency_key,
     )
     if from_ is not None:
         body["from"] = from_
     return body
-
-
-def batch_body(messages: Sequence[SendMessageParams]) -> Dict[str, Any]:
-    """Each message gets its own idempotency key when it has none, so a retry never sends twice."""
-    out = []
-    for m in messages:
-        item: Dict[str, Any] = dict(m)
-        item.setdefault("idempotencyKey", new_key())
-        out.append(item)
-    return {"messages": out}
 
 
 def message_query(**kw: Any) -> Query:
@@ -155,6 +148,7 @@ class Messages:
         scheduled_at: Optional[DateLike] = None,
         client_ref: Optional[str] = None,
         idempotency_key: Optional[str] = None,
+        consent: Optional[ConsentParams] = None,
     ) -> t.Message:
         """Send a message. An idempotency key is added when you give none, so a retry never sends twice.
 
@@ -165,14 +159,18 @@ class Messages:
             type=type, to=to, from_=from_, conversation_id=conversation_id, text=text, image=image, video=video,
             audio=audio, document=document, sticker=sticker, location=location, contacts=contacts,
             interactive=interactive, reaction=reaction, template=template, scheduled_at=scheduled_at,
-            client_ref=client_ref, idempotency_key=key,
+            consent=consent, client_ref=client_ref, idempotency_key=key,
         )  # fmt: skip
         return cast(t.Message, self._client._request("POST", "/v1/messages", json=body, headers={"Idempotency-Key": key}))
 
     def send_batch(self, messages: Sequence[SendMessageParams], *, idempotency_key: Optional[str] = None) -> t.BatchAnswer:
-        """Send many messages (each a dict with the API's field names); each gets its own idempotency key."""
+        """Send many messages, each a dict with the API's field names.
+
+        The call's key covers each of them by its place in the list, so the same list with the same key
+        sends once. A message with its own ``idempotencyKey`` keeps it.
+        """
         headers = {"Idempotency-Key": idempotency_key or new_key()}
-        return cast(t.BatchAnswer, self._client._request("POST", "/v1/messages/batch", json=batch_body(messages), headers=headers))
+        return cast(t.BatchAnswer, self._client._request("POST", "/v1/messages/batch", json={"messages": list(messages)}, headers=headers))
 
     def list(
         self,
@@ -252,8 +250,10 @@ class Contacts:
         search: Optional[str] = None,
         tag: Optional[str] = None,
         phone: Optional[str] = None,
+        erased: Optional[bool] = None,
     ) -> t.ContactList:
-        q = _dates(compact(limit=limit, before=before, beforeId=before_id, search=search, tag=tag, phone=phone), "before")
+        """One page of contacts, newest first. ``erased=True``: only the people whose data was erased."""
+        q = _dates(compact(limit=limit, before=before, beforeId=before_id, search=search, tag=tag, phone=phone, erased=erased), "before")
         return cast(t.ContactList, self._client._request("GET", "/v1/contacts", query=q))
 
     def list_auto_paging(
@@ -265,8 +265,9 @@ class Contacts:
         search: Optional[str] = None,
         tag: Optional[str] = None,
         phone: Optional[str] = None,
+        erased: Optional[bool] = None,
     ) -> Iterator[t.Contact]:
-        q = _dates(compact(limit=limit, before=before, beforeId=before_id, search=search, tag=tag, phone=phone), "before")
+        q = _dates(compact(limit=limit, before=before, beforeId=before_id, search=search, tag=tag, phone=phone, erased=erased), "before")
         return auto_page(self._client, "/v1/contacts", q, "createdAt")
 
     def get(self, contact_id: str) -> t.Contact:
@@ -279,14 +280,15 @@ class Contacts:
         name: Optional[str] = None,
         email: Optional[str] = None,
         language: Optional[str] = None,
-        fields: Optional[Dict[str, str]] = None,
+        fields: Optional[Mapping[str, Optional[str]]] = None,
         tags: Optional[List[str]] = None,
     ) -> t.Contact:
+        """Change what you give. In ``fields``, None removes a field and the others stay as they are."""
         body = compact(name=name, email=email, language=language, fields=fields, tags=tags)
         return cast(t.Contact, self._client._request("PATCH", f"/v1/contacts/{_id(contact_id)}", json=body))
 
     def delete(self, contact_id: str) -> t.ContactErase:
-        """Erase a contact (a privacy request)."""
+        """Ask to erase a person's data. It is done within minutes: the event contact.erased says when."""
         return cast(t.ContactErase, self._client._request("DELETE", f"/v1/contacts/{_id(contact_id)}"))
 
     def set_consent(
@@ -343,7 +345,7 @@ class Conversations:
         return auto_page(self._client, "/v1/conversations", q, "createdAt")
 
     def get(self, conversation_id: str, *, limit: Optional[int] = None) -> t.ConversationWithMessages:
-        """A conversation with its latest messages (``limit`` of them)."""
+        """A conversation with its latest messages (``limit`` of them). ``hasMore`` says that there are older ones."""
         path = f"/v1/conversations/{_id(conversation_id)}"
         return cast(t.ConversationWithMessages, self._client._request("GET", path, query=compact(limit=limit)))
 
@@ -366,16 +368,31 @@ class Templates:
         body = {"numberId": number_id, "name": name, "language": language, "category": category, "components": components}
         return cast(t.Template, self._client._request("POST", "/v1/templates", json=body))
 
-    def list(self, *, status: Optional[str] = None, language: Optional[str] = None, name: Optional[str] = None) -> t.TemplateList:
-        q = compact(status=status, language=language, name=name)
+    def list(
+        self,
+        *,
+        status: Optional[str] = None,
+        language: Optional[str] = None,
+        name: Optional[str] = None,
+        limit: Optional[int] = None,
+        before: Optional[DateLike] = None,
+        before_id: Optional[str] = None,
+    ) -> t.TemplateList:
+        q = _dates(compact(status=status, language=language, name=name, limit=limit, before=before, beforeId=before_id), "before")
         return cast(t.TemplateList, self._client._request("GET", "/v1/templates", query=q))
 
     def list_auto_paging(
-        self, *, status: Optional[str] = None, language: Optional[str] = None, name: Optional[str] = None
+        self,
+        *,
+        status: Optional[str] = None,
+        language: Optional[str] = None,
+        name: Optional[str] = None,
+        limit: Optional[int] = None,
+        before: Optional[DateLike] = None,
+        before_id: Optional[str] = None,
     ) -> Iterator[t.Template]:
-        """All templates (this list is not paged: one call)."""
-        q = compact(status=status, language=language, name=name)
-        return auto_page(self._client, "/v1/templates", q, None)
+        q = _dates(compact(status=status, language=language, name=name, limit=limit, before=before, beforeId=before_id), "before")
+        return auto_page(self._client, "/v1/templates", q, "createdAt")
 
     def get(self, template_id: str) -> t.Template:
         return cast(t.Template, self._client._request("GET", f"/v1/templates/{_id(template_id)}"))
@@ -405,13 +422,27 @@ class Campaigns:
         )  # fmt: skip
         return cast(t.Campaign, self._client._request("POST", "/v1/campaigns", json=body))
 
-    def list(self, *, status: Optional[str] = None) -> t.CampaignList:
-        return cast(t.CampaignList, self._client._request("GET", "/v1/campaigns", query=compact(status=status)))
+    def list(
+        self,
+        *,
+        status: Optional[str] = None,
+        limit: Optional[int] = None,
+        before: Optional[DateLike] = None,
+        before_id: Optional[str] = None,
+    ) -> t.CampaignList:
+        q = _dates(compact(status=status, limit=limit, before=before, beforeId=before_id), "before")
+        return cast(t.CampaignList, self._client._request("GET", "/v1/campaigns", query=q))
 
-    def list_auto_paging(self, *, status: Optional[str] = None) -> Iterator[t.Campaign]:
-        """All campaigns (this list is not paged: one call)."""
-        q = compact(status=status)
-        return auto_page(self._client, "/v1/campaigns", q, None)
+    def list_auto_paging(
+        self,
+        *,
+        status: Optional[str] = None,
+        limit: Optional[int] = None,
+        before: Optional[DateLike] = None,
+        before_id: Optional[str] = None,
+    ) -> Iterator[t.Campaign]:
+        q = _dates(compact(status=status, limit=limit, before=before, beforeId=before_id), "before")
+        return auto_page(self._client, "/v1/campaigns", q, "createdAt")
 
     def get(self, campaign_id: str) -> t.Campaign:
         return cast(t.Campaign, self._client._request("GET", f"/v1/campaigns/{_id(campaign_id)}"))
@@ -421,6 +452,10 @@ class Campaigns:
 
     def pause(self, campaign_id: str) -> t.Campaign:
         return cast(t.Campaign, self._client._request("POST", f"/v1/campaigns/{_id(campaign_id)}/pause"))
+
+    def cancel(self, campaign_id: str) -> t.Campaign:
+        """Stop a scheduled, running or paused campaign for good."""
+        return cast(t.Campaign, self._client._request("POST", f"/v1/campaigns/{_id(campaign_id)}/cancel"))
 
 
 _TYPES = {
@@ -524,8 +559,9 @@ class WebhookEndpoints:
         """Prove ownership again: Toutye posts a challenge that your address echoes."""
         return cast(t.WebhookEndpoint, self._client._request("POST", f"/v1/webhook-endpoints/{_id(endpoint_id)}/verify"))
 
-    def delete(self, endpoint_id: str) -> t.Deleted:
-        return cast(t.Deleted, self._client._request("DELETE", f"/v1/webhook-endpoints/{_id(endpoint_id)}"))
+    def delete(self, endpoint_id: str) -> t.WebhookEndpointDeleted:
+        """Remove an address. The answer says how many waiting events it will not get."""
+        return cast(t.WebhookEndpointDeleted, self._client._request("DELETE", f"/v1/webhook-endpoints/{_id(endpoint_id)}"))
 
 
 class Events:

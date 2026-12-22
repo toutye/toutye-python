@@ -25,10 +25,11 @@ from typing_extensions import Literal
 
 from . import types as t
 from ._core import DateLike, Query, compact, iso, new_key
-from ._resources import _dates, _id, batch_body, guess_type, locals_but_self, message_query, next_before, send_body
+from ._resources import _dates, _id, guess_type, locals_but_self, message_query, next_before, send_body
 from .params import (
     CampaignAudience,
     Category,
+    ConsentParams,
     LocationParams,
     MediaParams,
     MessageType,

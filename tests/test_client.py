@@ -1,5 +1,5 @@
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import List, Type
 
 import httpx
@@ -17,6 +17,7 @@ from toutye import (
     Toutye,
     ToutyeError,
     ValidationError,
+    __version__,
 )
 
 UUID = re.compile(r"^[0-9a-f-]{36}$")
@@ -41,7 +42,7 @@ def test_send_builds_the_request() -> None:
     assert r.method == "POST"
     assert str(r.url) == "https://api.example.test/v1/messages"
     assert r.headers["authorization"] == "Bearer tt_test_123"
-    assert r.headers["user-agent"] == "toutye-python/1.0.0"
+    assert r.headers["user-agent"] == f"toutye-python/{__version__}"
     assert r.headers["content-type"] == "application/json"
     key = r.headers["idempotency-key"]
     assert UUID.match(key)
@@ -55,13 +56,31 @@ def test_send_keeps_the_callers_key() -> None:
     assert f.body(0)["idempotencyKey"] == "order-42"
 
 
-def test_batch_gives_each_message_a_key() -> None:
-    f = Fake(res(200, {"accepted": 2, "refused": 0, "results": []}))
-    f.client().messages.send_batch([{"to": "+1", "type": "text", "text": {"body": "a"}}, {"to": "+2", "type": "text", "text": {"body": "b"}, "idempotencyKey": "mine"}])
-    b = f.body(0)["messages"]
-    assert UUID.match(b[0]["idempotencyKey"])
-    assert b[1]["idempotencyKey"] == "mine"
-    assert f.calls[0].headers["idempotency-key"]
+def test_one_key_covers_a_batch() -> None:
+    answer = {"accepted": 2, "refused": 0, "results": []}
+    f = Fake(res(200, answer), res(200, answer))
+    c = f.client()
+    c.messages.send_batch([{"to": "+1", "type": "text", "text": {"body": "a"}}, {"to": "+2", "type": "text", "text": {"body": "b"}, "idempotencyKey": "mine"}])
+    c.messages.send_batch([{"to": "+1", "type": "text", "text": {"body": "a"}}], idempotency_key="monday")
+    assert UUID.match(f.calls[0].headers["idempotency-key"])
+    assert f.body(0)["messages"] == [
+        {"to": "+1", "type": "text", "text": {"body": "a"}},
+        {"to": "+2", "type": "text", "text": {"body": "b"}, "idempotencyKey": "mine"},
+    ]
+    assert f.calls[1].headers["idempotency-key"] == "monday"
+    assert f.body(1) == {"messages": [{"to": "+1", "type": "text", "text": {"body": "a"}}]}
+
+
+def test_times_inside_a_message() -> None:
+    f = Fake(res(200, {}), res(200, {}))
+    c = f.client()
+    at = datetime(2026, 12, 9, 12, 0, tzinfo=timezone(timedelta(hours=2)))
+    c.messages.send(type="text", consent={"note": "at the counter", "at": at})
+    c.messages.send_batch([{"type": "text", "scheduledAt": at, "consent": {"note": "n", "at": at}}])
+    assert f.body(0)["consent"] == {"note": "at the counter", "at": "2026-12-09T10:00:00.000Z"}
+    assert f.body(1)["messages"] == [
+        {"type": "text", "scheduledAt": "2026-12-09T10:00:00.000Z", "consent": {"note": "n", "at": "2026-12-09T10:00:00.000Z"}}
+    ]
 
 
 def test_queries_paths_and_dates() -> None:
@@ -76,14 +95,14 @@ def test_queries_paths_and_dates() -> None:
 
 
 def test_every_operation_method_and_path() -> None:
-    f = Fake(*[res(200, {}) for _ in range(33)])
+    f = Fake(*[res(200, {}) for _ in range(34)])
     c = f.client()
     c.messages.cancel("m")
     c.messages.erase("m")
     c.contacts.create(phone="+1", tags=["vip"])
-    c.contacts.list(tag="vip")
+    c.contacts.list(tag="vip", erased=True)
     c.contacts.get("c")
-    c.contacts.update("c", name="Awa")
+    c.contacts.update("c", name="Awa", fields={"shoe": None})
     c.contacts.delete("c")
     c.contacts.set_consent("c", consent="granted", opted_out=False)
     c.conversations.list(status="open", number_id="n")
@@ -99,6 +118,7 @@ def test_every_operation_method_and_path() -> None:
     c.campaigns.get("k")
     c.campaigns.launch("k")
     c.campaigns.pause("k")
+    c.campaigns.cancel("k")
     c.files.upload(b"\x01\x02", name="menu.pdf")
     c.account.get()
     c.account.balance()
@@ -116,7 +136,7 @@ def test_every_operation_method_and_path() -> None:
         "POST /v1/messages/m/cancel",
         "DELETE /v1/messages/m",
         "POST /v1/contacts",
-        "GET /v1/contacts?tag=vip",
+        "GET /v1/contacts?tag=vip&erased=true",
         "GET /v1/contacts/c",
         "PATCH /v1/contacts/c",
         "DELETE /v1/contacts/c",
@@ -134,6 +154,7 @@ def test_every_operation_method_and_path() -> None:
         "GET /v1/campaigns/k",
         "POST /v1/campaigns/k/launch",
         "POST /v1/campaigns/k/pause",
+        "POST /v1/campaigns/k/cancel",
         "POST /v1/files?name=menu.pdf",
         "GET /v1/account",
         "GET /v1/account/balance",
@@ -148,7 +169,7 @@ def test_every_operation_method_and_path() -> None:
         "GET /v1/pricing/quote?to=%2B1&category=marketing",
     ]
     assert f.body(2) == {"phone": "+1", "tags": ["vip"]}
-    assert f.body(5) == {"name": "Awa"}
+    assert f.body(5) == {"name": "Awa", "fields": {"shoe": None}}
     assert f.body(7) == {"consent": "granted", "optedOut": False}
     assert f.body(12) == {"numberId": "n", "name": "hello", "language": "en", "category": "utility", "components": []}
     assert f.body(16) == {"name": "x", "numberId": "n", "templateId": "t", "audience": {"contactIds": ["c"]}, "ratePerMinute": 10}
@@ -298,9 +319,19 @@ def test_before_id_is_sent() -> None:
 
 
 def test_unpaged_list_is_one_call() -> None:
-    f = Fake(res(200, {"data": [{"id": "t1"}, {"id": "t2"}]}))
-    ids: List[str] = [t["id"] for t in f.client().templates.list_auto_paging(status="approved")]
-    assert ids == ["t1", "t2"] and len(f.calls) == 1
+    f = Fake(res(200, {"data": [{"id": "n1"}, {"id": "n2"}]}))
+    ids: List[str] = [n["id"] for n in f.client().numbers.list_auto_paging()]
+    assert ids == ["n1", "n2"] and len(f.calls) == 1
+
+
+def test_templates_and_campaigns_are_paged() -> None:
+    at = "2026-12-09T10:00:00.000Z"
+    pages = [{"data": [{"id": "a", "createdAt": at}], "hasMore": True}, {"data": [{"id": "b", "createdAt": at}], "hasMore": False}]
+    f = Fake(*[res(200, p) for p in pages + pages])
+    assert [t["id"] for t in f.client().templates.list_auto_paging(status="approved")] == ["a", "b"]
+    assert [c["id"] for c in f.client().campaigns.list_auto_paging()] == ["a", "b"]
+    assert dict(f.calls[1].url.params) == {"status": "approved", "before": at, "beforeId": "a"}
+    assert dict(f.calls[3].url.params) == {"before": at, "beforeId": "a"}
 
 
 def test_paging_is_lazy() -> None:

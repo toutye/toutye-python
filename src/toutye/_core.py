@@ -34,6 +34,17 @@ def iso(value: DateLike) -> str:
     return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
+def wire(value: Any) -> Any:
+    """A request body with its times as the API takes them."""
+    if isinstance(value, datetime):
+        return iso(value)
+    if isinstance(value, Mapping):
+        return {k: wire(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [wire(v) for v in value]
+    return value
+
+
 def clean_query(query: Mapping[str, Any]) -> Dict[str, str]:
     out: Dict[str, str] = {}
     for k, v in query.items():

@@ -19,7 +19,7 @@ from ._async_resources import (
     AsyncWallet,
     AsyncWebhookEndpoints,
 )
-from ._core import MAX_RETRY_AFTER, BaseClient, backoff, clean_query, parse_retry_after
+from ._core import MAX_RETRY_AFTER, BaseClient, backoff, clean_query, parse_retry_after, wire
 from ._resources import (
     Account,
     Campaigns,
@@ -126,7 +126,7 @@ class Toutye(BaseClient):
             can_retry = retryable and attempt < self.max_retries
             try:
                 res = self._http.request(
-                    method, url, params=params, json=json, content=content, headers=h, timeout=self.timeout
+                    method, url, params=params, json=wire(json), content=content, headers=h, timeout=self.timeout
                 )
             except httpx.TransportError as exc:
                 if can_retry:
@@ -224,7 +224,7 @@ class AsyncToutye(BaseClient):
             can_retry = retryable and attempt < self.max_retries
             try:
                 res = await self._http.request(
-                    method, url, params=params, json=json, content=content, headers=h, timeout=self.timeout
+                    method, url, params=params, json=wire(json), content=content, headers=h, timeout=self.timeout
                 )
             except httpx.TransportError as exc:
                 if can_retry:

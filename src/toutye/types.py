@@ -113,7 +113,8 @@ Contact = TypedDict(
     'Contact',
     {
         'id': str,
-        'phone': str,
+        'phone': Optional[str],
+        'username': Optional[str],
         'name': Optional[str],
         'email': Optional[str],
         'language': Optional[str],
@@ -124,6 +125,7 @@ Contact = TypedDict(
         'optedOut': bool,
         'restricted': bool,
         'lastSeenAt': Optional[str],
+        'erasedAt': Optional[str],
         'createdAt': str,
         'updatedAt': str,
     },
@@ -148,11 +150,12 @@ ContactErase = TypedDict(
     },
 )
 
-# The person's phone and name.
+# The person's phone (null when WhatsApp shares none), username and name.
 ConversationContact = TypedDict(
     'ConversationContact',
     {
-        'phone': str,
+        'phone': Optional[str],
+        'username': Optional[str],
         'name': Optional[str],
     },
 )
@@ -187,11 +190,12 @@ ConversationList = TypedDict(
     },
 )
 
-# The person's phone and name.
+# The person's phone (null when WhatsApp shares none), username and name.
 ConversationWithMessagesContact = TypedDict(
     'ConversationWithMessagesContact',
     {
-        'phone': str,
+        'phone': Optional[str],
+        'username': Optional[str],
         'name': Optional[str],
     },
 )
@@ -215,6 +219,7 @@ ConversationWithMessages = TypedDict(
         'closedAt': Optional[str],
         'createdAt': str,
         'messages': List["Message"],
+        'hasMore': bool,
     },
 )
 
@@ -235,11 +240,12 @@ Template = TypedDict(
     },
 )
 
-# Templates, last changed first.
+# Templates, newest first.
 TemplateList = TypedDict(
     'TemplateList',
     {
         'data': List["Template"],
+        'hasMore': bool,
     },
 )
 
@@ -249,6 +255,16 @@ Deleted = TypedDict(
     {
         'id': str,
         'deleted': Literal[True],
+    },
+)
+
+# The address was deleted.
+WebhookEndpointDeleted = TypedDict(
+    'WebhookEndpointDeleted',
+    {
+        'id': str,
+        'deleted': Literal[True],
+        'eventsNotSent': int,
     },
 )
 
@@ -282,6 +298,7 @@ Campaign = TypedDict(
         'versions': List["CampaignVersionsItem"],
         'audience': "CampaignAudience",
         'status': str,
+        'stopReason': Optional[str],
         'scheduledAt': Optional[str],
         'ratePerMinute': Optional[int],
         'totals': Dict[str, float],
@@ -297,6 +314,7 @@ CampaignList = TypedDict(
     'CampaignList',
     {
         'data': List["Campaign"],
+        'hasMore': bool,
     },
 )
 
@@ -351,6 +369,9 @@ Number = TypedDict(
         'status': str,
         'qualityRating': Optional[str],
         'messagingLimit': Optional[str],
+        'newPeoplePerDay': Optional[int],
+        'newPeopleLeft': Optional[int],
+        'limitKnown': bool,
         'paused': bool,
     },
 )
@@ -393,6 +414,7 @@ WebhookEndpoint = TypedDict(
         'id': str,
         'accountId': str,
         'url': str,
+        'mode': Literal['live', 'test'],
         'events': List[str],
         'status': str,
         'previousValidUntil': Optional[str],
@@ -408,6 +430,7 @@ WebhookEndpointCreated = TypedDict(
         'id': str,
         'accountId': str,
         'url': str,
+        'mode': Literal['live', 'test'],
         'events': List[str],
         'status': str,
         'previousValidUntil': Optional[str],
@@ -434,6 +457,7 @@ Event = TypedDict(
         'id': str,
         'type': str,
         'created': str,
+        'livemode': bool,
         'data': Dict[str, Any],
     },
 )
@@ -452,7 +476,11 @@ MessageReceivedData = TypedDict(
     {
         'messageId': str,
         'conversationId': str,
-        'from': str,
+        'numberId': str,
+        'name': Optional[str],
+        'from': Optional[str],
+        'userId': Optional[str],
+        'username': Optional[str],
         'type': str,
         'content': Dict[str, Any],
         'at': str,
@@ -465,6 +493,7 @@ MessageReceivedEvent = TypedDict(
         'id': str,
         'type': Literal['message.received'],
         'created': str,
+        'livemode': bool,
         'data': "MessageReceivedData",
     },
 )
@@ -476,6 +505,8 @@ MessageSentData = TypedDict(
         'conversationId': Optional[str],
         'to': Optional[str],
         'campaignId': Optional[str],
+        'numberId': str,
+        'clientRef': Optional[str],
         'at': str,
     },
 )
@@ -486,6 +517,7 @@ MessageSentEvent = TypedDict(
         'id': str,
         'type': Literal['message.sent'],
         'created': str,
+        'livemode': bool,
         'data': "MessageSentData",
     },
 )
@@ -497,6 +529,8 @@ MessageDeliveredData = TypedDict(
         'conversationId': Optional[str],
         'to': Optional[str],
         'campaignId': Optional[str],
+        'numberId': str,
+        'clientRef': Optional[str],
         'at': str,
     },
 )
@@ -507,6 +541,7 @@ MessageDeliveredEvent = TypedDict(
         'id': str,
         'type': Literal['message.delivered'],
         'created': str,
+        'livemode': bool,
         'data': "MessageDeliveredData",
     },
 )
@@ -518,6 +553,8 @@ MessageReadData = TypedDict(
         'conversationId': Optional[str],
         'to': Optional[str],
         'campaignId': Optional[str],
+        'numberId': str,
+        'clientRef': Optional[str],
         'at': str,
     },
 )
@@ -528,6 +565,7 @@ MessageReadEvent = TypedDict(
         'id': str,
         'type': Literal['message.read'],
         'created': str,
+        'livemode': bool,
         'data': "MessageReadData",
     },
 )
@@ -547,6 +585,8 @@ MessageFailedData = TypedDict(
         'conversationId': Optional[str],
         'to': Optional[str],
         'campaignId': Optional[str],
+        'numberId': str,
+        'clientRef': Optional[str],
         'at': str,
         'error': "MessageFailedDataError",
     },
@@ -558,6 +598,7 @@ MessageFailedEvent = TypedDict(
         'id': str,
         'type': Literal['message.failed'],
         'created': str,
+        'livemode': bool,
         'data': "MessageFailedData",
     },
 )
@@ -566,6 +607,7 @@ ConversationOpenedData = TypedDict(
     'ConversationOpenedData',
     {
         'conversationId': str,
+        'numberId': str,
         'contactId': str,
         'by': Optional[str],
     },
@@ -577,6 +619,7 @@ ConversationOpenedEvent = TypedDict(
         'id': str,
         'type': Literal['conversation.opened'],
         'created': str,
+        'livemode': bool,
         'data': "ConversationOpenedData",
     },
 )
@@ -585,6 +628,7 @@ ConversationClosedData = TypedDict(
     'ConversationClosedData',
     {
         'conversationId': str,
+        'numberId': str,
         'contactId': str,
         'by': Optional[str],
     },
@@ -596,6 +640,7 @@ ConversationClosedEvent = TypedDict(
         'id': str,
         'type': Literal['conversation.closed'],
         'created': str,
+        'livemode': bool,
         'data': "ConversationClosedData",
     },
 )
@@ -604,7 +649,7 @@ ContactOptedOutData = TypedDict(
     'ContactOptedOutData',
     {
         'contactId': str,
-        'phone': str,
+        'phone': Optional[str],
         'source': str,
         'cancelledMessageIds': NotRequired[List[str]],
         'linkId': NotRequired[str],
@@ -617,6 +662,7 @@ ContactOptedOutEvent = TypedDict(
         'id': str,
         'type': Literal['contact.opted_out'],
         'created': str,
+        'livemode': bool,
         'data': "ContactOptedOutData",
     },
 )
@@ -625,7 +671,7 @@ ContactOptedInData = TypedDict(
     'ContactOptedInData',
     {
         'contactId': str,
-        'phone': str,
+        'phone': Optional[str],
         'source': str,
         'cancelledMessageIds': NotRequired[List[str]],
         'linkId': NotRequired[str],
@@ -638,7 +684,47 @@ ContactOptedInEvent = TypedDict(
         'id': str,
         'type': Literal['contact.opted_in'],
         'created': str,
+        'livemode': bool,
         'data': "ContactOptedInData",
+    },
+)
+
+ContactErasedData = TypedDict(
+    'ContactErasedData',
+    {
+        'contactId': str,
+    },
+)
+
+ContactErasedEvent = TypedDict(
+    'ContactErasedEvent',
+    {
+        'id': str,
+        'type': Literal['contact.erased'],
+        'created': str,
+        'livemode': bool,
+        'data': "ContactErasedData",
+    },
+)
+
+ContactBlockLiftedData = TypedDict(
+    'ContactBlockLiftedData',
+    {
+        'contactId': str,
+        'phone': Optional[str],
+        'source': str,
+        'consent': Literal['granted', 'unknown'],
+    },
+)
+
+ContactBlockLiftedEvent = TypedDict(
+    'ContactBlockLiftedEvent',
+    {
+        'id': str,
+        'type': Literal['contact.block_lifted'],
+        'created': str,
+        'livemode': bool,
+        'data': "ContactBlockLiftedData",
     },
 )
 
@@ -662,6 +748,7 @@ TemplateStatusChangedEvent = TypedDict(
         'id': str,
         'type': Literal['template.status_changed'],
         'created': str,
+        'livemode': bool,
         'data': "TemplateStatusChangedData",
     },
 )
@@ -682,6 +769,7 @@ CampaignFinishedEvent = TypedDict(
         'id': str,
         'type': Literal['campaign.finished'],
         'created': str,
+        'livemode': bool,
         'data': "CampaignFinishedData",
     },
 )
@@ -703,6 +791,7 @@ NumberStatusChangedEvent = TypedDict(
         'id': str,
         'type': Literal['number.status_changed'],
         'created': str,
+        'livemode': bool,
         'data': "NumberStatusChangedData",
     },
 )
@@ -725,6 +814,7 @@ NumberQualityChangedEvent = TypedDict(
         'id': str,
         'type': Literal['number.quality_changed'],
         'created': str,
+        'livemode': bool,
         'data': "NumberQualityChangedData",
     },
 )
@@ -744,6 +834,7 @@ WalletLowBalanceEvent = TypedDict(
         'id': str,
         'type': Literal['wallet.low_balance'],
         'created': str,
+        'livemode': bool,
         'data': "WalletLowBalanceData",
     },
 )
@@ -764,6 +855,7 @@ WalletTopUpReceivedEvent = TypedDict(
         'id': str,
         'type': Literal['wallet.top_up_received'],
         'created': str,
+        'livemode': bool,
         'data': "WalletTopUpReceivedData",
     },
 )
@@ -781,6 +873,7 @@ EndpointVerificationEvent = TypedDict(
         'id': str,
         'type': Literal['endpoint.verification'],
         'created': str,
+        'livemode': bool,
         'data': "EndpointVerificationData",
     },
 )
@@ -798,12 +891,16 @@ WebhookTestEvent = TypedDict(
         'id': str,
         'type': Literal['webhook.test'],
         'created': str,
+        'livemode': bool,
         'data': "WebhookTestData",
     },
 )
 
+# One message of a batch: the message admitted, or why it was refused.
 BatchResult = Union[BatchResultOk, BatchResultError]
-WebhookEvent = Union[MessageReceivedEvent, MessageSentEvent, MessageDeliveredEvent, MessageReadEvent, MessageFailedEvent, ConversationOpenedEvent, ConversationClosedEvent, ContactOptedOutEvent, ContactOptedInEvent, TemplateStatusChangedEvent, CampaignFinishedEvent, NumberStatusChangedEvent, NumberQualityChangedEvent, WalletLowBalanceEvent, WalletTopUpReceivedEvent, EndpointVerificationEvent, WebhookTestEvent]
+
+# The JSON body Toutye POSTs to your webhook address.
+WebhookEvent = Union[MessageReceivedEvent, MessageSentEvent, MessageDeliveredEvent, MessageReadEvent, MessageFailedEvent, ConversationOpenedEvent, ConversationClosedEvent, ContactOptedOutEvent, ContactOptedInEvent, ContactErasedEvent, ContactBlockLiftedEvent, TemplateStatusChangedEvent, CampaignFinishedEvent, NumberStatusChangedEvent, NumberQualityChangedEvent, WalletLowBalanceEvent, WalletTopUpReceivedEvent, EndpointVerificationEvent, WebhookTestEvent]
 
 __all__ = [
     'ErrorBodyDetail',
@@ -826,6 +923,7 @@ __all__ = [
     'Template',
     'TemplateList',
     'Deleted',
+    'WebhookEndpointDeleted',
     'CampaignVersionsItem',
     'CampaignAudience',
     'Campaign',
@@ -861,6 +959,10 @@ __all__ = [
     'ContactOptedOutEvent',
     'ContactOptedInData',
     'ContactOptedInEvent',
+    'ContactErasedData',
+    'ContactErasedEvent',
+    'ContactBlockLiftedData',
+    'ContactBlockLiftedEvent',
     'TemplateStatusChangedData',
     'TemplateStatusChangedEvent',
     'CampaignFinishedData',

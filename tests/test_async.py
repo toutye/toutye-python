@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from conftest import Fake, err, message, res
-from toutye import ConnectionError, NotFoundError, ServerError
+from toutye import ConnectionError, NotFoundError, ServerError, __version__
 
 UUID = re.compile(r"^[0-9a-f-]{36}$")
 
@@ -19,7 +19,7 @@ def test_async_send_and_get() -> None:
             got = await c.messages.get(m["id"])
         assert got["status"] == "delivered"
         assert UUID.match(f.calls[0].headers["idempotency-key"])
-        assert f.calls[0].headers["user-agent"] == "toutye-python/1.0.0"
+        assert f.calls[0].headers["user-agent"] == f"toutye-python/{__version__}"
         assert f.calls[1].url.path == "/v1/messages/msg_1"
 
     asyncio.run(run())

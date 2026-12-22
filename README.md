@@ -72,8 +72,10 @@ for m in client.messages.list_auto_paging(direction="in"):
     print(m["id"], m["status"])
 ```
 
-Templates, campaigns, numbers and webhook endpoints are not paged: their `list_auto_paging` makes
-one call.
+Numbers and webhook endpoints are not paged: their `list_auto_paging` makes one call. A conversation
+from `conversations.get` holds its latest messages; when its `hasMore` is true, ask for the older
+ones with `messages.list(conversation_id=..., before=..., before_id=...)`, from the first message
+you have.
 
 ## Check a webhook
 
@@ -105,7 +107,9 @@ When you add the address or press Verify, Toutye posts `endpoint.verification`: 
 The check: `Toutye-Timestamp` is Unix seconds; `Toutye-Signature` is `v1=<hex>`, or several
 separated by commas while a secret change overlaps; hex is HMAC-SHA256 of
 `<timestamp>.<raw body>` with the secret. A timestamp more than `tolerance` seconds (default 300)
-from now is refused. Event ids repeat when a delivery is retried: skip ids you have seen.
+from now is refused. Event ids repeat when a delivery is retried: skip ids you have seen. An event
+of a type this version does not know is returned as it came. On `contact.erased`, erase your own
+copy of that person too.
 
 ## Errors
 
@@ -142,8 +146,9 @@ except toutye.ToutyeError as e:
 The library retries a 429 (after its `Retry-After`), a 5xx and a connection error, waiting 0.5 s,
 then 1 s, 2 s ... (at most 8 s), up to `max_retries` times. It retries only calls that cannot act
 twice: GET, DELETE, and POSTs that carry an `Idempotency-Key`. `messages.send` and
-`messages.send_batch` add a random key when you give none (each batch message gets its own), so
-a retry never sends twice. Give your own to make your retries safe too:
+`messages.send_batch` add a random key when you give none, so a retry never sends twice. A batch's
+key covers each message by its place in the list; a message may also carry its own
+`idempotencyKey`. Give your own key to make your retries safe too:
 
 ```python
 client.messages.send(to=to, type="text", text={"body": "Hi"}, idempotency_key="order-1042")

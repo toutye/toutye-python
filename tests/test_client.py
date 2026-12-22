@@ -23,9 +23,9 @@ UUID = re.compile(r"^[0-9a-f-]{36}$")
 
 
 def test_key_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TOUTYE_API_KEY", "tk_env")
+    monkeypatch.setenv("TOUTYE_API_KEY", "tt_env")
     c = Toutye()
-    assert c.api_key == "tk_env"
+    assert c.api_key == "tt_env"
     assert c.base_url == "https://api.toutye.com"
     assert c.timeout == 30.0 and c.max_retries == 2
     monkeypatch.delenv("TOUTYE_API_KEY")
@@ -40,7 +40,7 @@ def test_send_builds_the_request() -> None:
     r = f.calls[0]
     assert r.method == "POST"
     assert str(r.url) == "https://api.example.test/v1/messages"
-    assert r.headers["authorization"] == "Bearer tk_test_123"
+    assert r.headers["authorization"] == "Bearer tt_test_123"
     assert r.headers["user-agent"] == "toutye-python/1.0.0"
     assert r.headers["content-type"] == "application/json"
     key = r.headers["idempotency-key"]

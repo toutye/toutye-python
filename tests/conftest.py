@@ -30,7 +30,7 @@ class Fake:
         return a
 
     def client(self) -> Toutye:
-        c = Toutye("tk_test_123", base_url="https://api.example.test/", http_client=httpx.Client(transport=httpx.MockTransport(self.handler)))
+        c = Toutye("tt_test_123", base_url="https://api.example.test/", http_client=httpx.Client(transport=httpx.MockTransport(self.handler)))
         c._sleep = self.waits.append
         return c
 
@@ -38,7 +38,7 @@ class Fake:
         async def handler(request: httpx.Request) -> httpx.Response:
             return self.handler(request)
 
-        c = AsyncToutye("tk_test_123", base_url="https://api.example.test/", http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+        c = AsyncToutye("tt_test_123", base_url="https://api.example.test/", http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
 
         async def sleep(s: float) -> None:
             self.waits.append(s)

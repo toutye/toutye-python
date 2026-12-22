@@ -60,7 +60,7 @@ class Toutye(BaseClient):
     ) -> None:
         """
         :param api_key: your API key; defaults to the TOUTYE_API_KEY environment variable.
-        :param base_url: defaults to https://api.toutye.com (staging: https://api.staging.toutye.com).
+        :param base_url: defaults to https://api.toutye.com.
         :param timeout: seconds to wait for each attempt; default 30.
         :param max_retries: retries after a 429, a 5xx or a connection error; default 2.
         :param http_client: your own httpx.Client (proxies, transports, tests).
